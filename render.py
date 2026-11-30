@@ -125,11 +125,11 @@ class Render:
             if zone.color in pygame.color.THECOLORS:
                 self.color_zone[zone.name] = pygame.Color(zone.color)
             else:
-                self.color_zone[zone.name] = pygame.Color("grey")  # defaut for now
+                # defaut for now
+                self.color_zone[zone.name] = pygame.Color("grey")
 
     def load_strip(self, file: str, size: int) -> list[pygame.Surface]:
 
-        
         sheet = pygame.image.load(os.path.join(ASSETS, file)).convert_alpha()
         side: int = sheet.get_height()
         frames: list[pygame.Surface] = []
@@ -141,7 +141,6 @@ class Render:
 
     def load_background(self, file: str, veil: int) -> None:
 
-        
         tile = pygame.image.load(os.path.join(ASSETS, file)).convert()
         self.background = pygame.Surface((self.width, self.height))
         for x in range(0, self.width, tile.get_width()):
@@ -209,7 +208,9 @@ class Render:
 
     def draw_map(self) -> None:
 
-        state_turn: dict[int, tuple[str, str]] = self.timeline.sequence[self.turn]
+        state_turn: dict[int, tuple[str, str]] = (
+            self.timeline.sequence[self.turn]
+        )
 
         for src, nbor in self.map.connections.items():
             for dest in nbor:
@@ -268,7 +269,7 @@ class Render:
             self.pixel_dic[self.map.start.name],
             self.pixel_dic[self.map.end.name],
         )
-         ## avance avec le temps reel, pas avec les tours
+        # avance avec le temps reel, pas avec les tours
         nb_frames: int = len(self.drone_frames)
         i_frame = pygame.time.get_ticks() // self.frame_ms % nb_frames
         sprite = self.drone_frames[i_frame]
@@ -297,6 +298,3 @@ class Render:
         controls = self.font_small.render(self.controls, True, "white")
         rect = controls.get_rect(topright=(self.width - 12, 9))
         self.window.blit(controls, rect)
-
-
-

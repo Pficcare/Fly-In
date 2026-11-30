@@ -60,7 +60,11 @@ class PathFinder:
 
             for next_node in self.graph.connections[curr]:
                 status = ZONE_INFO[self.graph.nodes[next_node].zone_status]
-                cost = (status.cost * k) - 1 if status.priority else status.cost * k
+                cost = (
+                    (status.cost * k) - 1
+                    if status.priority
+                    else status.cost * k
+                )
                 if not status.access:
                     continue
                 if distance[curr] + cost < distance[next_node]:
@@ -70,7 +74,9 @@ class PathFinder:
         return self.follow_this_path(previous, start, end)
 
     @staticmethod
-    def follow_this_path(previous: dict[str, str], start: str, end: str) -> list[str]:
+    def follow_this_path(
+        previous: dict[str, str], start: str, end: str
+    ) -> list[str]:
         path: list[str] = []
 
         if end not in previous:
@@ -96,16 +102,17 @@ class PathFinder:
         return dist
 
 
-""" 
+"""
     dijka, il faut un visited, et on marque le visited
-    seulement une fois qu on a quitter le curr node et qu on a a safe les short path
-    donc il faut garder track, de ou on est, ou on va et le cout pour les mouvements
+    seulement une fois qu on a quitter le curr node et qu on a a safe
+    les short path donc il faut garder track, de ou on est, ou on va
+    et le cout pour les mouvements
     ensuite additioner ce coute pour chaque node, et une fois fait on bouge to
     the next node et on marque l ancien node comme visited. Ensuite, il suffira
-    de backtrack la listes des nodes qu on a save, cette liste ne sera constituer 
-    que des nodes aux coups les plus bas.
+    de backtrack la listes des nodes qu on a save, cette liste ne sera
+    constituer que des nodes aux coups les plus bas.
 
-    Il faut aussi utiliser heapq (check si obligatoire ou si je peux contourner)
+    Il faut aussi utiliser heapq (check si obligatoire ou si je peux
+    contourner)
 
-    
 """

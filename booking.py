@@ -15,7 +15,9 @@ class Clock:
     def __init__(self, path: list[str], map_info: Map) -> None:
         self.path = path
         self.map_info = map_info
-        self.link_capacity: dict[frozenset[str], int] = self.gen_link_capacity()
+        self.link_capacity: dict[frozenset[str], int] = (
+            self.gen_link_capacity()
+        )
         self.zone_booked: dict[tuple[str, int], int] = {}
         self.link_booked: dict[tuple[frozenset[str], int], int] = {}
         self.result: list[list[str]] = []
@@ -41,7 +43,8 @@ class Clock:
             next_zone = self.path[i + 1]
             link = frozenset({curr_zone, next_zone})
             if self.map_info.nodes[next_zone].zone_status == "restricted":
-                steps.append(Step(turn + 1, None, link, f"{curr_zone}-{next_zone}"))
+                move = f"{curr_zone}-{next_zone}"
+                steps.append(Step(turn + 1, None, link, move))
                 steps.append(Step(turn + 2, next_zone, None, next_zone))
                 turn += 2
             else:

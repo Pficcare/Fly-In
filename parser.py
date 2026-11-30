@@ -4,7 +4,9 @@ from dataclasses import dataclass
 from errors import ParseError
 from zone import ZONE_INFO, Zone
 
-HUB_KEYS = frozenset(["nb_drones", "start_hub", "end_hub", "hub", "connection"])
+HUB_KEYS = frozenset(
+    ["nb_drones", "start_hub", "end_hub", "hub", "connection"]
+)
 ZONE_KEYS = frozenset(["zone", "color", "max_drones"])
 LINK_KEYS = frozenset(["max_link_capacity"])
 
@@ -135,7 +137,13 @@ class PrinceOfParser:
         if self.end is None:
             raise ParseError(None, "missing 'end_hub'")
 
-        return Map(self.nodes, self.connections, self.map_drone_lmt, self.start, self.end)
+        return Map(
+            self.nodes,
+            self.connections,
+            self.map_drone_lmt,
+            self.start,
+            self.end,
+        )
 
     @staticmethod
     def convertion(x: str, y: str, num: int) -> tuple[int, int]:
@@ -357,7 +365,8 @@ class PrinceOfParser:
 #     for line in text.strip().splitlines(): # strip nettoie les blank en trop
 #         if not line.strip():
 #             continue
-#         start, _, txt = line.partition(":") # split in 3, what is before: the sep(:)and after:
+#         # split in 3, what is before: the sep(:)and after:
+#         start, _, txt = line.partition(":")
 #         start, txt = start.strip(), txt.strip()
 #         if start == "nb_drones":
 #             drones_data = int(txt)
@@ -368,7 +377,8 @@ class PrinceOfParser:
 #             colorinfo, max_drones = param.split()
 #             color,b = colorinfo.split("=")
 #             maxd, nb = max_drones.split("=")
-#             vertex[node] = {'pos': (x,y), 'color':'b', 'max_d':nb, 'neibor': []}
+#             vertex[node] = {'pos': (x,y), 'color':'b', 'max_d':nb,
+#                             'neibor': []}
 #         elif "connection" in start:
 #             _,nbor = txt.split("-")
 #             if _ == "start":

@@ -117,7 +117,9 @@ class Engine:
                     )
                     self.links[link_to_free].add_slot()
                     drone.update_position()
-                    moves.append(f"D{drone.drone_id}-{drone.return_position()}")
+                    moves.append(
+                        f"D{drone.drone_id}-{drone.return_position()}"
+                    )
                 else:
                     curr_zone = drone.return_position()
                     next_zone = drone.drone_path[drone.index + 1].name
@@ -130,14 +132,21 @@ class Engine:
                             drone.switch_mode()
                             self.zone_state[curr_zone].add_slot()
                             link.del_slot()
-                            moves.append(f"D{drone.drone_id}-{curr_zone}-{next_zone}")
-                    elif link.free_spot() and self.zone_state[next_zone].free_spot():
+                            moves.append(
+                                f"D{drone.drone_id}-{curr_zone}-{next_zone}"
+                            )
+                    elif (
+                        link.free_spot()
+                        and self.zone_state[next_zone].free_spot()
+                    ):
                         self.zone_state[curr_zone].add_slot()
                         self.zone_state[next_zone].del_slot()
                         link.del_slot()
                         drone.update_position()
                         links_used.append(frozenset({curr_zone, next_zone}))
-                        moves.append(f"D{drone.drone_id}-{drone.return_position()}")
+                        moves.append(
+                            f"D{drone.drone_id}-{drone.return_position()}"
+                        )
             for el in links_used:
                 self.links[el].add_slot()
 

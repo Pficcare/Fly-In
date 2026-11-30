@@ -6,7 +6,9 @@ from zone import ZONE_INFO, Zone
 
 
 class Drone:
-    def __init__(self, drone_id: int, drone_path: list[Zone], start_turn: int) -> None:
+    def __init__(
+        self, drone_id: int, drone_path: list[Zone], start_turn: int
+    ) -> None:
         self._drone_id: int = drone_id
         self.drone_path = drone_path
         self.flyin: bool = False
@@ -21,7 +23,8 @@ class Drone:
     def update_position(self) -> None:
         if self.index < len(self.drone_path) - 1:
             self.index += 1
-            self.move_cost -= ZONE_INFO[self.drone_path[self.index].zone_status].cost
+            status = self.drone_path[self.index].zone_status
+            self.move_cost -= ZONE_INFO[status].cost
         else:
             raise SimulationError(f"D{self._drone_id} is already on the end")
 

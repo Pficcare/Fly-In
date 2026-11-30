@@ -22,4 +22,4 @@ ZONE_INFO: dict[str, ZoneRestriction] = {
     "priority": ZoneRestriction(1, True, True),
     "restricted": ZoneRestriction(2, True, False),
     "blocked": ZoneRestriction(1, False, False),
-} # Data du dic ne sont pas frozen
+}  # Data du dic ne sont pas frozen

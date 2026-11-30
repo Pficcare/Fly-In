@@ -15,7 +15,7 @@ class Timeline:
         self.nb_d: int = nb_drones
         self.sequence: list[dict[int, tuple[str, str]]] = []
         self.add_start_sequence()
-        self.add_sequences() # call les 2 methodes a la creation de class
+        self.add_sequences()  # call les 2 methodes a la creation de class
 
     def laps(self) -> int:
         return len(self.backup)
@@ -31,9 +31,10 @@ class Timeline:
 
         d_pos: dict[int, tuple[str, str]]
 
-        for l in self.backup:
-            d_pos = self.sequence[-1].copy()  # seq est une liste mais [-1] est un dic
-            for el in l:
+        for line in self.backup:
+            # seq est une liste mais [-1] est un dic
+            d_pos = self.sequence[-1].copy()
+            for el in line:
                 tmp: list[str] = el.split("-")
                 drone: str = tmp[0]
                 d_id: int = int(drone[1::])
