@@ -1,0 +1,17 @@
+nb_drones: 10
+start_hub: s 0 0
+end_hub: e 4 0
+hub: a1 1 1
+hub: a2 2 1
+hub: a3 3 1
+hub: b1 1 -1
+hub: b2 2 -1
+hub: b3 3 -1
+connection: s-a1
+connection: a1-a2
+connection: a2-a3
+connection: a3-e
+connection: s-b1
+connection: b1-b2
+connection: b2-b3
+connection: b3-e

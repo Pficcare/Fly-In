@@ -1,0 +1,6 @@
+nb_drones: 3
+start_hub: a 0 0
+end_hub: b 2 0
+hub: c 1 0 [max_drones=3]
+connection: a-c
+connection: c-b [max_link_capacity=3]

@@ -1,0 +1,6 @@
+nb_drones: 2
+start_hub: a 0 0
+end_hub: b 2 2
+hub: c 1 1 [zone=lava]
+connection: a-c
+connection: c-b

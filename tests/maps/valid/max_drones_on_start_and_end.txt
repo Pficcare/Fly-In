@@ -1,0 +1,4 @@
+nb_drones: 3
+start_hub: a 0 0 [max_drones=1]
+end_hub: b 1 1 [max_drones=1 zone=normal]
+connection: a-b [max_link_capacity=3]
