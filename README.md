@@ -22,6 +22,7 @@ venv/bin/python fly_in.py <map_file>  # same, without make
 make debug                            # run under the pdb debugger
 make lint                             # flake8 + mypy with the required flags
 make lint-strict                      # flake8 + mypy --strict
+make test                             # run the tests (pytest, see "Tests")
 make clean                            # remove caches
 ```
 
@@ -249,9 +250,10 @@ Why this choice:
 ### Results
 
 Measured with `python3 fly_in.py <map>` on the 10 provided maps. Every output
-was also replayed by an independent checker (zone and connection capacities,
-moves along the path, landing on the turn after a take-off, all drones
-delivered): all 10 are valid.
+was also replayed by an independent checker, `tests/checker.py` (zone and
+connection capacities, moves along the path, landing on the turn after a
+take-off, all drones delivered): all 10 are valid. It runs with `make test`,
+see *Tests*.
 
 | Map | Drones | First engine | Reservation table | Subject target |
 |---|---|---|---|---|
@@ -378,6 +380,42 @@ The text output is printed only once the simulation is valid. The window has
 its own `try`: if it cannot open (no display, missing asset), a warning is
 printed and the program still ends normally, since the text output is already
 complete. `Ctrl+C` exits with code `130`, without a traceback.
+
+### Tests
+
+`make test` runs the tests with **pytest** (85 tests). They call the parser,
+`PathFinder`, `Clock` and `Engine` directly, like `fly_in.py`, but without
+opening the window.
+
+| File | What it checks |
+|---|---|
+| `tests/checker.py` | not a test: the **independent checker** used by the tests |
+| `tests/test_parser.py` | every map of `tests/maps/errors/` (25 invalid maps) stops with a `ParseError` carrying the right line and cause; `max_drones` ignored on start/end; connections stored in both directions |
+| `tests/test_simulation.py` | scores of the 10 provided maps and the subject targets; every output accepted by the checker; `Engine` output identical to the plan of `Clock`; maps of `tests/maps/valid/` and `tests/maps/no_path/`; and the checker itself |
+
+**The checker** (`OutputChecker`) replays the printed output turn by turn
+using only the parsed map and the rules of the subject: moves to an adjacent
+zone, no `blocked` zone, a `restricted` zone reached only by a take-off then a
+landing on the next turn, one move per drone per turn, zone and connection
+capacities at the end of each turn, every drone delivered. It does not reuse
+`Clock` or `Engine`, so a bug in them cannot hide itself.
+
+**Testing the tests.** A checker that accepts everything would prove nothing,
+so 12 hand-written broken outputs (zone or connection over capacity, move to a
+zone that is not adjacent, blocked zone, restricted zone reached in one turn,
+missing landing, drone not delivered…) must each be rejected with the right
+message. The suite was also run on copies of the code with bugs added on
+purpose:
+
+- `Clock` ignoring connection capacities: caught by the comparison between
+  `Engine` and `Clock` on `link_capacity_bottleneck.txt` (the `Engine` checks
+  capacities again, so its output stays valid; only the difference shows the
+  bug).
+- `Clock` and `Engine` both ignoring zone capacities: caught by the checker,
+  `turn 1: 4 drones in 'bottleneck' (max 2)` on `easy/03_basic_capacity`.
+
+The tests are not part of the program: they are a development tool, as the
+subject suggests.
 
 ## Visual representation
 

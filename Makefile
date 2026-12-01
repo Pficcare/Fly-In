@@ -10,7 +10,7 @@ MYPY_FLAGS := --warn-return-any --warn-unused-ignores \
               --check-untyped-defs
 
 CONFIG := maps/hard/01_maze_nightmare.txt
-.PHONY: help install run debug clean lint lint-strict
+.PHONY: help install run debug clean lint lint-strict test
 .DELETE_ON_ERROR:
 
 help:
@@ -20,6 +20,7 @@ help:
 	@echo "make debug        same, under the pdb debugger"
 	@echo "make lint         flake8 + mypy with the required flags"
 	@echo "make lint-strict  flake8 + mypy --strict"
+	@echo "make test         run the tests (pytest)"
 	@echo "make clean        remove caches"
 
 $(ACTIVEV): requirements.txt
@@ -47,4 +48,8 @@ lint: $(ACTIVEV)
 lint-strict: $(ACTIVEV)
 	$(FLAKE8) .
 	$(MYPY) . --strict
+
+# "python -m pytest" puts the project root on sys.path: tests import fly_in's modules
+test: $(ACTIVEV)
+	$(PYTHON) -m pytest tests/
 
