@@ -240,6 +240,78 @@ drone every 2 turns. Four other maps contain `restricted` zones, but Dijkstra's
 path avoids them, so nothing changes there. On the challenger map, 43 is
 also the lower bound `19 + 25 - 1`: no routing can do better.
 
+### Complexity
+
+Notation: `V` zones, `E` connections, `n` drones, `L` turns needed by one
+drone to cross the path, `T` turns of the whole simulation.
+
+| Step | Time | Memory |
+|---|---|---|
+| Parser | `O(V + E)` | `O(V + E)` |
+| Dijkstra (`PathFinder`) | `O(V² + E)` | `O(V)` |
+| Reservation table (`Clock`) | `O((n + T) · L)` | `O(n · L)` |
+| Simulation (`Engine`) | `O(T · n log n)` | `O(n · L)` |
+| `Timeline` | `O(T · n)` | `O(T · n)` |
+| Window, per frame | `O(V + E + n)` | `O(n)`, temporary |
+
+- **Dijkstra** has no heap: the next zone is found by scanning every zone, so
+  `O(V²)`. A heap would give `O((V + E) log V)`, but it runs only once and the
+  largest provided map has 54 zones, so it is not where the time goes.
+- **`Clock`**: the start turn never goes back (see *Scheduling*), so all drones
+  together make at most `n + T` attempts, each one building and checking an
+  itinerary of about `L` steps.
+- **`Engine`**: every turn sorts and scans **all** the drones, delivered ones
+  included.
+- With a single path, the number of turns grows with the number of drones
+  (`T ≈ L + n - 1` on a bottleneck), so `Engine` and `Timeline` are in practice
+  quadratic in `n`.
+
+### Path caching
+
+- **The path is computed once.** Dijkstra runs a single time, before the
+  simulation, and is never recalculated: the drones never change their route.
+- **All drones share the same path.** `Engine.gen_path` builds the list of
+  `Zone` objects once, and every drone receives that same list.
+- **Not cached: the itineraries in `Clock`.** The itinerary of a drone is
+  rebuilt at each attempt. It costs `O(L)`, small compared to the rest, and
+  keeping only the reservation tables keeps `Clock` simple.
+- **Window:** pixel positions, colours, background and sprites are computed
+  once; a frame only reads them. `Timeline` computes the position of every
+  drone at every turn once, at creation, so the window can jump to any turn
+  (`←` / `→`) instantly. This cache is what costs memory (see below).
+
+### Number of drones
+
+**Any number of drones is accepted**: the code has no limit, and the simulation
+stays valid whatever `n`. But **the way the program is written makes memory
+explode when `n` grows**, because of `Timeline`: for every turn it stores a full
+copy of the positions of all `n` drones, and the number of turns grows with `n`.
+Memory is therefore `O(n²)`.
+
+Measured on `maps/easy/01_linear_path.txt` with only `nb_drones` changed
+(memory measured with `tracemalloc`, peak value):
+
+| Drones | Turns | Simulation time | Memory after the simulation | Memory after `Timeline` |
+|---|---|---|---|---|
+| 1 000 | 1 002 | 0.4 s | 2 MB | 40 MB |
+| 2 000 | 2 002 | 1.4 s | 4 MB | 153 MB |
+| 4 000 | 4 002 | 5.5 s | 9 MB | 601 MB |
+
+- Doubling the drones multiplies the `Timeline` memory by about **4**
+  (40 → 153 → 601 MB): about 10 000 drones would need around 4 GB
+  (extrapolated, not measured).
+- The simulation itself stays small (9 MB for 4 000 drones); only its time
+  grows faster than `n` (`O(n² log n)`), because `Engine` scans every drone at
+  every turn.
+- So the real limit is the machine's memory, around a few thousand drones. An
+  absurd value such as `nb_drones: 99999999999999999999` is accepted by the
+  parser but never finishes.
+
+Possible improvements (not done): keep only the current positions in `Timeline`
+and update them from `Engine.backup` when the turn changes (replaying from turn
+0 when going back), which brings the memory down to `O(n)`; and skip delivered
+drones in `Engine`.
+
 ### Error handling
 
 A bad input must never crash the program: it stops with a clear message on
