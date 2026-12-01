@@ -14,7 +14,8 @@ from parser import Map, PrinceOfParser
 ROOT = Path(__file__).parent.parent
 TEST_MAPS = Path(__file__).parent / "maps"
 
-# Turns reached by the current version (several paths + reservation table).
+# Optimum of each provided map (subject v2.0, VII.6). The current version
+# (several paths + reservation table) reaches it exactly on every map.
 PROVIDED_MAPS: list[tuple[str, int]] = [
     ("easy/01_linear_path.txt", 4),
     ("easy/02_simple_fork.txt", 4),
@@ -27,20 +28,6 @@ PROVIDED_MAPS: list[tuple[str, int]] = [
     ("hard/03_ultimate_challenge.txt", 26),
     ("challenger/01_the_impossible_dream.txt", 43),
 ]
-
-# Targets of the subject (VII.7).
-SUBJECT_TARGETS: dict[str, int] = {
-    "easy/01_linear_path.txt": 6,
-    "easy/02_simple_fork.txt": 8,
-    "easy/03_basic_capacity.txt": 6,
-    "medium/01_dead_end_trap.txt": 12,
-    "medium/02_circular_loop.txt": 15,
-    "medium/03_priority_puzzle.txt": 12,
-    "hard/01_maze_nightmare.txt": 30,
-    "hard/02_capacity_hell.txt": 35,
-    "hard/03_ultimate_challenge.txt": 45,
-    "challenger/01_the_impossible_dream.txt": 45,
-}
 
 VALID_EDGE_MAPS: list[str] = sorted(
     p.name for p in (TEST_MAPS / "valid").glob("*.txt")
@@ -95,11 +82,10 @@ def simulate_on(
 
 @pytest.mark.parametrize(("name", "turns"), PROVIDED_MAPS)
 def test_provided_map(name: str, turns: int) -> None:
-    """A provided map gives a valid output with the expected score."""
+    """A provided map gives a valid output, in exactly its optimum."""
     map_info = load(ROOT / "maps" / name)
     lines, _ = simulate(map_info)
     assert OutputChecker(map_info).check(lines) == turns
-    assert turns <= SUBJECT_TARGETS[name]
 
 
 ALL_RUNNABLE_MAPS: list[Path] = [
@@ -149,6 +135,13 @@ def test_connection_printed_in_travel_direction() -> None:
     map_info = load(TEST_MAPS / "valid" / "restricted_connection_reversed.txt")
     lines, _ = simulate(map_info)
     assert lines[0] == "D1-a-r"
+
+
+def test_restricted_connection_freed_on_landing() -> None:
+    """Subject v2.0 example: D2 takes off on the turn D1 lands."""
+    map_info = load(TEST_MAPS / "valid" / "restricted_queue.txt")
+    lines, _ = simulate(map_info)
+    assert lines == ["D1-a-r", "D1-r D2-a-r", "D1-b D2-r", "D2-b"]
 
 
 def test_blocked_zone_avoided() -> None:

@@ -1,0 +1,9 @@
+# Subject v2.0: two drones queueing for a restricted connection.
+# The connection a-r is freed on the turn D1 lands on r, so D2 may take
+# off on that same turn.
+nb_drones: 2
+start_hub: a 0 0
+end_hub: b 2 0
+hub: r 1 0 [zone=restricted]
+connection: a-r
+connection: r-b

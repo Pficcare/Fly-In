@@ -266,7 +266,18 @@ Rules used in the tables:
 
 - A zone is counted **at the end of the turn** where a drone arrives.
 - A `restricted` zone is only needed **at landing**, not at take-off.
-- A connection is counted on the turn the drone takes it.
+- A connection is counted on the turn the drone takes it. Toward a
+  `restricted` zone, that is the take-off turn only: the connection is free
+  again on the landing turn, so another drone may take off on it that same
+  turn, as in the subject's example (v2.0). Tested with
+  `tests/maps/valid/restricted_queue.txt`:
+
+  ```
+  D1-a-r
+  D1-r D2-a-r
+  D1-b D2-r
+  D2-b
+  ```
 
 Why this choice:
 
@@ -291,18 +302,21 @@ connection capacities, moves along the path, landing on the turn after a
 take-off, all drones delivered): all 10 are valid. It runs with `make test`,
 see *Tests*.
 
-| Map | Drones | First engine | + reservation table | + several paths (current) | Subject target |
+| Map | Drones | First engine | + reservation table | + several paths (current) | Optimum (subject v2.0) |
 |---|---|---|---|---|---|
-| easy/01_linear_path | 2 | 4 | 4 | 4 | ≤ 6 |
-| easy/02_simple_fork | 4 | 6 | 6 | **4** | ≤ 8 |
-| easy/03_basic_capacity | 4 | 4 | 4 | 4 | ≤ 6 |
-| medium/01_dead_end_trap | 5 | 8 | 8 | 8 | ≤ 12 |
-| medium/02_circular_loop | 6 | 15 | **10** | 10 | ≤ 15 |
-| medium/03_priority_puzzle | 5 | 8 | 8 | **6** | ≤ 12 |
-| hard/01_maze_nightmare | 8 | 13 | 13 | 13 | ≤ 30 |
-| hard/02_capacity_hell | 12 | 16 | 16 | 16 | ≤ 35 |
-| hard/03_ultimate_challenge | 15 | 26 | 26 | 26 | ≤ 45 |
-| challenger/01_the_impossible_dream | 25 | 67 | **43** | 43 | 45 (record) |
+| easy/01_linear_path | 2 | 4 | 4 | 4 | 4 |
+| easy/02_simple_fork | 4 | 6 | 6 | **4** | 4 |
+| easy/03_basic_capacity | 4 | 4 | 4 | 4 | 4 |
+| medium/01_dead_end_trap | 5 | 8 | 8 | 8 | 8 |
+| medium/02_circular_loop | 6 | 15 | **10** | 10 | 10 |
+| medium/03_priority_puzzle | 5 | 8 | 8 | **6** | 6 |
+| hard/01_maze_nightmare | 8 | 13 | 13 | 13 | 13 |
+| hard/02_capacity_hell | 12 | 16 | 16 | 16 | 16 |
+| hard/03_ultimate_challenge | 15 | 26 | 26 | 26 | 26 |
+| challenger/01_the_impossible_dream | 25 | 67 | **43** | 43 | 43 |
+
+The current version reaches the optimum given by the subject on **every**
+provided map, including the optional challenger map (bonus).
 
 - **Reservation table:** circular loop and challenger are the only maps where
   the chosen path crosses a `restricted` zone, which the first engine let
@@ -312,8 +326,9 @@ see *Tests*.
   path (2 paths each). On the other maps `all_paths` finds a single path, so the
   score cannot change. On the test map `two_parallel_paths` (10 drones, two
   disjoint paths of 4 turns): 13 turns with one path, **8** with two.
-- On the challenger map, 43 is also the lower bound `19 + 25 - 1`: no routing
-  can do better.
+- On the challenger map, 43 is the lower bound `19 + 25 - 1` (19 turns for
+  the first drone, then at most one drone delivered per turn through the
+  capacity-1 exit chain): no routing can do better, as the subject states.
 
 ### Complexity
 
@@ -433,7 +448,7 @@ complete. `Ctrl+C` exits with code `130`, without a traceback.
 
 ### Tests
 
-`make test` runs the tests with **pytest** (126 tests). They call the parser,
+`make test` runs the tests with **pytest** (131 tests). They call the parser,
 `PathFinder`, `Clock` and `Engine` directly, like `fly_in.py`, but without
 opening the window.
 
@@ -441,7 +456,7 @@ opening the window.
 |---|---|
 | `tests/checker.py` | not a test: the **independent checker** used by the tests |
 | `tests/test_parser.py` | every map of `tests/maps/errors/` (25 invalid maps) stops with a `ParseError` carrying the right line and cause; `max_drones` ignored on start/end; connections stored in both directions |
-| `tests/test_simulation.py` | scores of the 10 provided maps and the subject targets; every output accepted by the checker; `Engine` output identical to the plan of `Clock`; maps of `tests/maps/valid/` and `tests/maps/no_path/`; several paths (paths found by `all_paths`, first path = Dijkstra's, never slower than one path, 10 drones split 5/5 on two parallel paths, never more paths than drones); and the checker itself |
+| `tests/test_simulation.py` | scores of the 10 provided maps (each equal to the subject's optimum); every output accepted by the checker; restricted connection freed on the landing turn (subject v2.0 example); `Engine` output identical to the plan of `Clock`; maps of `tests/maps/valid/` and `tests/maps/no_path/`; several paths (paths found by `all_paths`, first path = Dijkstra's, never slower than one path, 10 drones split 5/5 on two parallel paths, never more paths than drones); and the checker itself |
 
 **The checker** (`OutputChecker`) replays the printed output turn by turn
 using only the parsed map and the rules of the subject: moves to an adjacent
