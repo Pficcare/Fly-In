@@ -1,3 +1,5 @@
+"""Simulation engine: moves the drones turn by turn."""
+
 from errors import SimulationError
 from parser import Map
 from zone import Zone
@@ -5,39 +7,81 @@ from drone import Drone
 
 
 class ZoneState:
+    """Free slots of a zone during the simulation."""
+
     def __init__(self, curr_zone: Zone) -> None:
+        """Start with the zone's full capacity.
+
+        Args:
+            curr_zone: The zone to track (None capacity = unlimited).
+        """
         self.capacity = curr_zone.max_drones
 
     def free_spot(self) -> bool:
+        """Whether a drone can enter the zone.
+
+        Returns:
+            True if the zone is unlimited or has a free slot.
+        """
         return True if self.capacity is None or self.capacity > 0 else False
 
     def add_slot(self) -> None:
+        """Free one slot (a drone left the zone)."""
         if self.capacity is not None:
             self.capacity += 1
 
     def del_slot(self) -> None:
+        """Take one slot (a drone entered the zone)."""
         if self.capacity is not None:
             self.capacity -= 1
 
 
 class LinkZone:
+    """Free slots of a connection during the simulation."""
+
     def __init__(self, link_capacity: int) -> None:
+        """Start with the connection's full capacity.
+
+        Args:
+            link_capacity: max_link_capacity of the connection.
+        """
         self.capacity = link_capacity
 
     def free_spot(self) -> bool:
+        """Whether a drone can use the connection.
+
+        Returns:
+            True if at least one slot is free.
+        """
         return self.capacity > 0
 
     def add_slot(self) -> None:
+        """Free one slot (a drone left the connection)."""
         self.capacity += 1
 
     def del_slot(self) -> None:
+        """Take one slot (a drone uses the connection)."""
         self.capacity -= 1
 
 
 class Engine:
+    """Run the turn-by-turn simulation and keep its output.
+
+    The Engine applies the departure turns planned by Clock and checks
+    every capacity while moving the drones. `backup` holds one list of
+    moves per turn.
+    """
+
     def __init__(
         self, path: list[str], map_info: Map, depart: dict[int, int]
     ) -> None:
+        """Build the drones and the zone and connection states.
+
+        Args:
+            path: Zone names from start to end, shared by all drones.
+            map_info: The parsed map.
+            depart: First turn each drone may leave start, by drone id.
+        """
         self.path = path
         self.map_info = map_info
         self.depart = depart
@@ -47,6 +91,11 @@ class Engine:
         self.backup: list[list[str]] = []
 
     def gen_drones(self) -> list[Drone]:
+        """Create the drones, all on the same path.
+
+        Returns:
+            The drones D1 to Dn.
+        """
         drone_list: list[Drone] = []
         drone_path: list[Zone] = (
             self.gen_path()
@@ -57,6 +106,11 @@ class Engine:
         return drone_list
 
     def gen_path(self) -> list[Zone]:
+        """Turn the path of zone names into Zone objects.
+
+        Returns:
+            Zones from start to end.
+        """
         path_list: list[Zone] = []
 
         for el in self.path:
@@ -64,6 +118,11 @@ class Engine:
         return path_list
 
     def gen_links(self) -> dict[frozenset[str], LinkZone]:
+        """One LinkZone per connection, shared by both directions.
+
+        Returns:
+            LinkZone by connection (frozenset of its two zones).
+        """
         links: dict[frozenset[str], LinkZone] = {}
 
         for node, nbors in self.map_info.connections.items():
@@ -74,6 +133,11 @@ class Engine:
         return links
 
     def gen_zone_state(self) -> dict[str, ZoneState]:
+        """One ZoneState per zone.
+
+        Returns:
+            ZoneState by zone name.
+        """
         state: dict[str, ZoneState] = {}
 
         for key, el in self.map_info.nodes.items():
@@ -81,6 +145,11 @@ class Engine:
         return state
 
     def not_all_arrived(self) -> bool:
+        """Whether the simulation must go on.
+
+        Returns:
+            True while at least one drone is not on the end zone.
+        """
 
         for el in self.drone_list:
             if not el.reach_the_end():
@@ -88,6 +157,18 @@ class Engine:
         return False
 
     def engine_v12_biturbo(self) -> None:
+        """Simulate until every drone is delivered.
+
+        Each turn, drones are handled in key_tuple order: a drone in
+        flight lands; another one moves, or takes off toward a restricted
+        zone, if the zone and the connection have room. A connection used
+        by a normal move is freed at the end of the turn; a restricted one
+        stays taken until landing. Each turn's moves go to backup.
+
+        Raises:
+            SimulationError: If a drone must land on a full zone, or if no
+                drone can move during a turn (deadlock).
+        """
 
         while self.not_all_arrived():
             turn = len(self.backup) + 1
@@ -156,6 +237,7 @@ class Engine:
             self.backup.append(moves)
 
     def print_backup(self) -> None:
+        """Print one line per turn, moves separated by spaces."""
         for el in self.backup:
             line = " ".join(el)
             print(line)

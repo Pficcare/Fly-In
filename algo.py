@@ -1,38 +1,35 @@
+"""Pathfinding: hand-written Dijkstra from start to end."""
+
 from errors import NoPathError
 from parser import Map
 from zone import ZONE_INFO
 
-# class Zone:
-#     name: str
-#     coordo: tuple[int, int]
-#     zone_status: str = "normal"
-#     color: str | None = None
-#     max_drones: int | None = 1
-#
-# #class ZoneRestriction:
-#     cost: int
-#     access: bool
-#     priority: bool
-#
-# ZONE_INFO: dict[str, ZoneRestriction] = {
-#     "normal": ZoneRestriction(1, True, False),
-#     "priority": ZoneRestriction(1, True, True),
-#     "restricted": ZoneRestriction(2, True, False),
-#     "blocked": ZoneRestriction(1, False, False),
-
-# class Map:  # Regroupe les donnees pour dijka
-#     nodes: dict[str, Zone]
-#     connections: dict[str, dict[str, int]]
-#     map_drone_lmt: int
-#     start: Zone | None
-#     end: Zone | None
-
 
 class PathFinder:
+    """Find the cheapest path from start to end."""
+
     def __init__(self, data_parsed: Map):
+        """Keep the map to search.
+
+        Args:
+            data_parsed: The parsed map.
+        """
         self.graph = data_parsed
 
     def dijkstra_not_djikarta(self) -> list[str]:
+        """Run Dijkstra from start to end.
+
+        The cost of a move is the cost of the destination zone multiplied
+        by the number of zones. A priority zone costs one unit less, so it
+        wins ties without ever making a path longer in turns. Blocked zones
+        are skipped.
+
+        Returns:
+            Zone names from start to end.
+
+        Raises:
+            NoPathError: If end cannot be reached.
+        """
 
         visited: set[str] = set()
         previous: dict[str, str] = {}
@@ -77,6 +74,19 @@ class PathFinder:
     def follow_this_path(
         previous: dict[str, str], start: str, end: str
     ) -> list[str]:
+        """Rebuild the path by walking `previous` back from end.
+
+        Args:
+            previous: For each reached zone, the zone it was reached from.
+            start: Start zone name.
+            end: End zone name.
+
+        Returns:
+            Zone names from start to end.
+
+        Raises:
+            NoPathError: If end was never reached.
+        """
         path: list[str] = []
 
         if end not in previous:
@@ -94,6 +104,14 @@ class PathFinder:
         return path
 
     def infinity(self, start: str) -> dict[str, float]:
+        """Initial distances: 0 for start, infinity elsewhere.
+
+        Args:
+            start: Start zone name.
+
+        Returns:
+            Distance by zone name.
+        """
 
         dist: dict[str, float] = {}
 

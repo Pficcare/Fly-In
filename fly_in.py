@@ -1,4 +1,6 @@
 #!/usr/bin/python3
+"""Fly-in entry point: python3 fly_in.py <map_file>."""
+
 import os
 import sys
 
@@ -17,6 +19,10 @@ from errors import FlyInError
 
 
 def main() -> None:
+    """Parse, plan and simulate, print the turns, then show the view.
+
+    On invalid input, print the error on stderr and exit with status 1.
+    """
 
     if len(sys.argv) != 2:
         print("Usage: python3 fly_in.py <map_file>", file=sys.stderr)

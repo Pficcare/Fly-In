@@ -388,4 +388,4 @@ $ echo $?
 Claude (Anthropic) was used as a tutor: explaining concepts (Dijkstra, flows,
 simulation order, Python syntax), reviewing code and running test traces on the
 maps to find bugs. 
-The design decisions and the code were written by Pficcre.
+The design decisions and the code were written by Pficcare.

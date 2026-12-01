@@ -1,3 +1,5 @@
+"""Graphical view of the simulation with pygame-ce."""
+
 import os
 
 import pygame
@@ -9,23 +11,14 @@ ASSETS: str = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "assets"  # chemin absolu
 )
 
-# class Zone:
-#     name: str
-#     coordo: tuple[int, int]
-#     zone_status: str = "normal"
-#     color: str | None = None
-#     max_drones: int | None = 1
-#
-
-# class Map:  # Regroupe les donnees pour dijka
-#     nodes: dict[str, Zone]
-#     connections: dict[str, dict[str, int]]
-#     map_drone_lmt: int
-#     start: Zone | None
-#     end: Zone | None
-
 
 class Render:
+    """Window that replays the simulation turn by turn.
+
+    Controls: SPACE pause, LEFT/RIGHT one turn, R restart, V speed,
+    ESC quit.
+    """
+
     def __init__(
         self,
         map_info: Map,
@@ -33,6 +26,16 @@ class Render:
         width: int = 1920,
         height: int = 1080,
     ) -> None:
+        """Compute the layout and the default display settings.
+
+        The window itself is opened by run_run().
+
+        Args:
+            map_info: The parsed map.
+            timeline: Positions of the drones at each turn.
+            width: Window width in pixels.
+            height: Window height in pixels.
+        """
         self.map = map_info
         self.timeline = timeline
         self.width: int = width
@@ -81,6 +84,10 @@ class Render:
         )
 
     def mesures(self) -> None:
+        """Find the coordinate bounds and the pixel scale of each axis.
+
+        A scale of 0 means every zone has the same coordinate on that axis.
+        """
 
         lx: list[int] = []
         ly: list[int] = []
@@ -103,6 +110,7 @@ class Render:
         self.scale_y = useable_scale_y // range_y if range_y > 0 else 0
 
     def pixart(self) -> None:
+        """Compute each zone's pixel (y flipped, centred if scale is 0)."""
 
         for el in self.map.nodes.values():
             x, y = el.coordo
@@ -120,6 +128,7 @@ class Render:
             self.pixel_dic[el.name] = (px, py)
 
     def colors(self) -> None:
+        """Pick each zone's color; grey if not a pygame color name."""
 
         for zone in self.map.nodes.values():
             if zone.color in pygame.color.THECOLORS:
@@ -129,6 +138,15 @@ class Render:
                 self.color_zone[zone.name] = pygame.Color("grey")
 
     def load_strip(self, file: str, size: int) -> list[pygame.Surface]:
+        """Load a horizontal sprite sheet of square frames.
+
+        Args:
+            file: Image name in assets/.
+            size: Side of each scaled frame in pixels.
+
+        Returns:
+            The frames, in order.
+        """
 
         sheet = pygame.image.load(os.path.join(ASSETS, file)).convert_alpha()
         side: int = sheet.get_height()
@@ -140,6 +158,12 @@ class Render:
         return frames
 
     def load_background(self, file: str, veil: int) -> None:
+        """Tile an image over the window and darken it.
+
+        Args:
+            file: Image name in assets/.
+            veil: Darkness of the black veil, 0 (none) to 255 (black).
+        """
 
         tile = pygame.image.load(os.path.join(ASSETS, file)).convert()
         self.background = pygame.Surface((self.width, self.height))
@@ -151,6 +175,11 @@ class Render:
         self.background.blit(shade, (0, 0))
 
     def run_run(self) -> None:
+        """Open the window and run the event and drawing loop.
+
+        Auto-play moves to the next turn every speeds[speed_i] ms and
+        stops on the last turn. Returns when the window is closed.
+        """
 
         pygame.init()
         self.window = pygame.display.set_mode((self.width, self.height))
@@ -198,6 +227,15 @@ class Render:
         pygame.quit()
 
     def drone_mov(self, src: str, dest: str) -> tuple[int, int]:
+        """Pixel position of a drone.
+
+        Args:
+            src: Zone the drone is in, or is leaving.
+            dest: Same as src in a zone, else the restricted zone ahead.
+
+        Returns:
+            The zone's pixel, or the middle of the connection in flight.
+        """
 
         if src == dest:  # dans une zone
             return self.pixel_dic[src]
@@ -207,6 +245,7 @@ class Render:
         return (x, y)
 
     def draw_map(self) -> None:
+        """Draw connections, zones, drones and the HUD of the turn."""
 
         state_turn: dict[int, tuple[str, str]] = (
             self.timeline.sequence[self.turn]

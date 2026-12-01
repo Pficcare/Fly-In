@@ -1,4 +1,6 @@
 #!/usr/bin/python3
+"""Map file parser: turns the text of a map into a Map."""
+
 from dataclasses import dataclass
 
 from errors import ParseError
@@ -11,17 +13,18 @@ ZONE_KEYS = frozenset(["zone", "color", "max_drones"])
 LINK_KEYS = frozenset(["max_link_capacity"])
 
 
-# @dataclass(frozen=True)
-# class Zone:
-#     name: str
-#     coordo: tuple[int, int]
-#     zone_status: str = "normal"
-#     color: str | None = None
-#     max_drones: int | None = 1
-
-
 @dataclass
 class Map:  # Regroupe les donnees pour dijka
+    """Validated map data, input of pathfinding and simulation.
+
+    Attributes:
+        nodes: Zones by name.
+        connections: zone -> neighbour -> link capacity (both directions).
+        map_drone_lmt: Number of drones.
+        start: The start zone.
+        end: The end zone.
+    """
+
     nodes: dict[str, Zone]
     connections: dict[str, dict[str, int]]
     map_drone_lmt: int
@@ -30,7 +33,14 @@ class Map:  # Regroupe les donnees pour dijka
 
 
 class PrinceOfParser:
+    """Read a map file line by line and validate it."""
+
     def __init__(self, instruction: str) -> None:
+        """Store the raw text and prepare empty containers.
+
+        Args:
+            instruction: Full content of the map file.
+        """
         self.nodes: dict[str, Zone] = {}
         self.connections: dict[str, dict[str, int]] = {}
         self.instruction = instruction
@@ -39,6 +49,15 @@ class PrinceOfParser:
         self.end: Zone | None = None
 
     def split_not_spit(self) -> Map:
+        """Parse every line and build the Map.
+
+        Returns:
+            The validated Map.
+
+        Raises:
+            ParseError: On the first invalid line, or if nb_drones,
+                start_hub or end_hub is missing.
+        """
         for num, line in enumerate(self.instruction.splitlines(), start=1):
             line, _, _ = line.partition("#")
 
@@ -147,6 +166,19 @@ class PrinceOfParser:
 
     @staticmethod
     def convertion(x: str, y: str, num: int) -> tuple[int, int]:
+        """Convert both coordinates to int.
+
+        Args:
+            x: Raw x value.
+            y: Raw y value.
+            num: Line number, for the error message.
+
+        Returns:
+            The (x, y) pair.
+
+        Raises:
+            ParseError: If a coordinate is not an integer.
+        """
         try:
             a = int(x)
             b = int(y)
@@ -158,6 +190,19 @@ class PrinceOfParser:
 
     @staticmethod
     def to_int(value: str, num: int, what: str) -> int:
+        """Convert a value to a strictly positive int.
+
+        Args:
+            value: Raw text to convert.
+            num: Line number, for the error message.
+            what: Name of the field, for the error message.
+
+        Returns:
+            The positive integer.
+
+        Raises:
+            ParseError: If the value is not an integer or is below 1.
+        """
         value = value.strip()
         try:
             nb = int(value)
@@ -174,6 +219,20 @@ class PrinceOfParser:
     def param_or_not_param(
         datas: str, num: int, allowed: frozenset[str]
     ) -> dict[str, str]:
+        """Parse a metadata block into a dict.
+
+        Args:
+            datas: Text after '[', e.g. 'zone=restricted color=red]'.
+            num: Line number, for the error message.
+            allowed: Keys accepted on this kind of line.
+
+        Returns:
+            The metadata as {key: value}, empty if there is none.
+
+        Raises:
+            ParseError: On a malformed pair, an unknown or repeated key,
+                or an invalid zone type.
+        """
 
         param_values: dict[str, str] = {}
 
@@ -191,206 +250,3 @@ class PrinceOfParser:
             param_values[p1] = p2
 
         return param_values
-
-
-# class PrinceOfParser:
-#     def __init__(self, instruction: str):
-#         self.vertex: dict = {}
-#         self.instruction = instruction
-#         self.map_drone_lmt = 0
-#
-#     def split_not_spit(self):
-#         # definir dees gabarits pour stocker les valeurs:
-#         self.start_hub: dict = {"coordo": (0, 0), "color": None}
-#         self.hub: dict = {
-#             "coordo": (0, 0),
-#             "zone": "normal",
-#             "color": None,
-#             "max_drones": 1,
-#         }
-#         self.end_hub: dict = {"coordo": (0, 0), "color": None}
-#         self.list_param: list = []
-#
-#         for line in self.instruction.strip().splitlines():
-#             line, _, _ = line.partition("#")
-#             if not line.strip():  # si que " " return false
-#                 continue
-#             hub, _, datas = line.partition(":")
-#             hub = hub.strip()
-#             if hub not in HUB_KEYS:
-#                 raise KeyError
-#             if hub == "nb_drones":
-#                 nb = int(datas)
-#                 self.map_drone_lmt = nb
-#
-#             elif hub == "start_hub" or hub == "end_hub":
-#                 id_node = (
-#                     self.start_hub.copy()
-#                 )  # sans cpy,on passe l adresse a id donc le meme dict
-#                 id_node["voisin"] = {}
-#                 if hub == "end_hub":
-#                     id_node = self.end_hub.copy()
-#                     id_node["voisin"] = {}
-#                 datas, _, params = datas.partition("[")
-#                 node, x, y = datas.split()
-#                 (x, y) = self.convertion(x, y)
-#                 id_node["coordo"] = (x, y)
-#                 p1, p2 = params.split("=")
-#                 p2 = p2.strip("]")
-#                 if p1 in id_node:
-#                     id_node[p1] = p2
-#                 else:
-#                     print(f"Error {p1} is not a valid data")
-#                 self.vertex[node] = id_node
-#
-#             elif hub == "hub":
-#                 datas, _, params = datas.partition("[")
-#                 node, x, y = datas.split()
-#                 (x, y) = self.convertion(x, y)
-#                 id_node = self.hub.copy()
-#                 id_node["voisin"] = {}
-#                 id_node["coordo"] = (x, y)
-#                 self.list_param = params.split()
-#                 for i in range(len(self.list_param)):
-#                     data = self.list_param[i]
-#                     p1, p2 = data.split("=")
-#                     p2 = p2.strip("]")
-#                     if p1 in id_node and p1 == "max_drones":
-#                         id_node[p1] = int(p2)
-#                     elif p1 in id_node:
-#                         id_node[p1] = p2
-#                     else:
-#                         raise ValueError
-#                         print(f"{p1} is not valid")
-#                 self.vertex[node] = id_node
-#
-#             elif hub == "connection":
-#                 datas, _, params = datas.partition("[")
-#                 datas = datas.strip()
-#                 if not params:
-#                     node, nbor = datas.split("-")
-#                     node = node.strip()
-#                     nbor = nbor.strip()
-#                     nb = 1
-#                 else:
-#                     node, nbor = datas.split("-")
-#                     node = node.strip()
-#                     nbor = nbor.strip()
-#                     link, nb = params.split("=")
-#                     link = link.strip()
-#                     nb = nb.strip("]")
-#                     nb = int(nb)
-#                 if node not in self.vertex or nbor not in self.vertex:
-#                     raise KeyError
-#                 self.vertex[node]["voisin"][nbor] = nb
-#                 self.vertex[nbor]["voisin"][node] = nb
-#
-#         print(self.vertex.items())
-
-
-# def split_not_spit(self)-> dict | None:
-#     for line in self.instruction.strip().splitlines():
-#         if not line.strip():
-#             continue
-#         first, _, end = line.partition(":")
-#         first, end = first.strip(), end.strip()
-#         if first == "nb_drones":
-#             try:
-#                 self.drone_lmt = int(end)
-#             except ValueError as e:
-#                 raise
-#         elif first == "start_hub":
-#             node_id, _, param = end.partition("[")
-#             node, x, y = node_id.split()
-#             color, value = param.split("=")
-#             value = value.strip("]")
-#             try:
-#                 x = int(x)
-#                 y = int(y)
-#             except ValueError as e:
-#                 raise
-#             self.vertex[node] = {"coord":(x,y), color: value}
-#         elif first == "hub":
-#             node_id, _, param = end.partition("[")
-#             node, x, y = node_id.split()
-#             color_info,_, max_drones= param.partition(" ")
-#             color, value = color_info.split("=")
-#             if "max_drone" in end:
-#                 max_drone, nb = max_drones.split("=")
-#                 nb = nb.strip("]")
-#             else:
-#                 nb = -1
-#                 max_drone = "max_drone"
-#             try:
-#                 x = int(x)
-#                 y = int(y)
-#             except ValueError as e:
-#                 raise
-#             self.vertex[node] = {"coord":(x,y), color: value, max_drone:nb}
-#         elif first == "end_hub":
-#             node_id, _, param = end.partition("[")
-#             node, x, y = node_id.split()
-#             if not param.split("="):
-#                 return None
-#             color, value = param.split("=")
-#             value = value.strip("]")
-#             try:
-#                 x = int(x)
-#                 y = int(y)
-#             except ValueError as e:
-#                 raise
-#             self.vertex[node] = {"coord":(x,y), color: value}
-#         elif first == "connection":
-#             node_nbor, _, param = end.partition(" ")
-#             node, nbor = node_nbor.split("-")
-#             max_link, _, nb = param.partition("=")
-#             max_link = max_link.strip("[")
-#             nb = nb.strip("]")
-#             try:
-#                 nb = int(nb)
-#             except ValueError as e:
-#                 raise
-#             self.vertex[node][max_link] = nb
-#             self.vertex[node]["neihgbor"] = self.neibor.append(nbor)
-#             self.vertex[nbor]["neihgbor"] = self.neibor.append(node)
-#     return self.vertex
-
-
-# def split_my_ass(text:str):
-#
-#     vertex:dict = {}
-#     neibor:list = []
-#
-#     # Split le text en ligne:
-#     for line in text.strip().splitlines(): # strip nettoie les blank en trop
-#         if not line.strip():
-#             continue
-#         # split in 3, what is before: the sep(:)and after:
-#         start, _, txt = line.partition(":")
-#         start, txt = start.strip(), txt.strip()
-#         if start == "nb_drones":
-#             drones_data = int(txt)
-#         elif "hub" in start:
-#             node_info, _, param = txt.partition("[")
-#             node,x,y = node_info.split()
-#             param.rsplit("]")
-#             colorinfo, max_drones = param.split()
-#             color,b = colorinfo.split("=")
-#             maxd, nb = max_drones.split("=")
-#             vertex[node] = {'pos': (x,y), 'color':'b', 'max_d':nb,
-#                             'neibor': []}
-#         elif "connection" in start:
-#             _,nbor = txt.split("-")
-#             if _ == "start":
-#                 nbor,_,maxlink = nbor.partition('[')
-#                 maxlink.rsplit(']')
-#                 maxlink, nb = maxlink.split('=')
-#                 vertex[node]['maxlink'] = nb
-#                 vertex[node]['neibor'].append(nbor)
-#             else:
-#                 vertex[node]['neibor'].append(nbor)
-#
-#     print(vertex)
-
-
-# Exemple:gate1 1 0[color=orange max_drones=1]
