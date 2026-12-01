@@ -133,6 +133,38 @@ Check: on a variant of `priority_puzzle` where both paths take 4 turns, the
 path through the two `priority` zones is chosen; on the 10 provided maps, scores
 and paths are unchanged.
 
+### Connection name in flight (ambiguity in the subject)
+
+The subject says that a drone in flight toward a `restricted` zone is printed
+`D<id>-<connection>`, where `<connection>` is *"the name of the connection"*,
+but it does not define that name and gives no example.
+
+**Interpretation chosen here:** the connection is printed **in the direction of
+travel**, `D<id>-<from>-<to>`. With `connection: r-a` in the map and a drone
+going from `a` to the restricted zone `r`, the output is `D1-a-r`, not `D1-r-a`.
+
+Why the declared order is not printed:
+
+- **The parser does not keep it.** A connection is bidirectional, so it is
+  stored in both directions (`connections["r"]["a"]` and
+  `connections["a"]["r"]`), and both entries are identical. The capacity
+  counters use a `frozenset` of the two names, which has no order either.
+- **The name is rebuilt from the move.** `Clock` and `Engine` write
+  `f"{curr_zone}-{next_zone}"`, i.e. where the drone leaves from, then where it
+  goes.
+- **`Timeline` relies on this order.** It reads `D<id>-<from>-<to>` to know
+  where the drone comes from and where it goes, and the window draws it on the
+  connection accordingly.
+
+On the 10 provided maps the two readings give the same output: every connection
+crossed toward a `restricted` zone (4 on the challenger map, 1 on circular loop)
+is declared in the direction of travel.
+
+To print the declared name instead, three things would change: the parser would
+keep the declared name of each connection, `Clock` and `Engine` would print it,
+and `Timeline` would take the departure zone from the drone's previous position
+instead of from the order of the text.
+
 ### Simulation engine
 
 - **`Clock` decides when, the Engine simulates.** `Clock` (see *Scheduling:
