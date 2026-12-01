@@ -57,7 +57,7 @@ its own:
 | `errors.py` | exception hierarchy: `FlyInError` → `ParseError`, `NoPathError`, `SimulationError` |
 | `parser.py` | map file → `Map` (zones, connections, number of drones) |
 | `zone.py` | `Zone` (frozen dataclass) and `ZONE_INFO` (rules of each zone type) |
-| `algo.py` | `PathFinder`: path search |
+| `algo.py` | `PathFinder`: path search (Dijkstra, repeated to find several paths) |
 | `drone.py` | `Drone`: carries its own data (id, path, position, in-flight state) |
 | `engine.py` | `Engine`: runs the turns; `ZoneState` / `LinkZone`: capacity counters |
 | `booking.py` | `Clock`: reservation table, plans the timed itinerary of every drone |
@@ -77,15 +77,48 @@ which keeps the rules in one place and readable.
 ### Path search
 
 `PathFinder` runs a hand-written **Dijkstra** (no graph library) weighted by the
-cost of the destination zone (`restricted` = 2), skipping `blocked` zones. All
-drones follow this single shortest path. On equal number of turns, it prefers
-the path with the most `priority` zones (see below).
+cost of the destination zone (`restricted` = 2), skipping `blocked` zones. On
+equal number of turns, it prefers the path with the most `priority` zones (see
+below).
 
-### Why Dijkstra was not replaced by a multi-path router
+### Several paths
 
-The first plan was a **min-cost max-flow** (successive shortest paths, with
-Dijkstra as the inner search) to spread drones over several paths. Before
-writing it, the possible gain was measured on the 10 provided maps:
+The drones are spread over several paths. `PathFinder.all_paths` reruns
+Dijkstra on the **capacity left**:
+
+1. Dijkstra finds the best path.
+2. That path takes one place in every zone it crosses (not `start` and `end`,
+   which are unlimited) and in every connection it uses (`use_capacity`).
+3. Dijkstra runs again, skipping the zones and connections with no place left
+   (`room_left`).
+4. It stops when no path is left (`NoPathError`), or when there are as many
+   paths as drones (more would be useless).
+
+A path found twice is kept once: `Clock` already sends several drones on one
+path when its capacities allow it. On basic capacity, `bottleneck` holds 2
+drones, so Dijkstra finds the same path again: one path only.
+
+Example on simple fork (`junction` holds 2 drones, `path_a` and `path_b` 1,
+connection `start-junction` 2):
+
+| Run | Path found | Full after this run |
+|---|---|---|
+| 1 | `start → junction → path_a → goal` | `path_a` |
+| 2 | `start → junction → path_b → goal` | `junction`, `start-junction` |
+| 3 | none | stop: 2 paths |
+
+**Which drone takes which path** is decided by `Clock` (see *Scheduling*): each
+drone takes the path where it **arrives first**, given the drones already
+booked. A longer path is only used once the shorter one is busy enough to make
+it faster. On a path of `L_i` turns carrying `n_i` drones, the last one arrives
+at about `L_i + n_i - 1`; giving each new drone to the path where it arrives
+first keeps the largest of these values as small as possible. On two disjoint
+paths of 4 turns with 10 drones: 5 drones each, `4 + 5 - 1 = 8` turns, instead
+of `4 + 10 - 1 = 13` on one path.
+
+**Why not a full min-cost max-flow.** It was the first plan (successive
+shortest paths with Dijkstra inside). Before writing it, the possible gain was
+measured on the 10 provided maps:
 
 - **7 maps out of 10 have a max flow of 1**: every drone must cross the same
   connection or zone of capacity 1 (e.g. `maze_c2-bottleneck`, `start-gate_hell1`).
@@ -93,18 +126,18 @@ writing it, the possible gain was measured on the 10 provided maps:
 - On those maps the score is bounded below by `L + n - 1` (`L` = turns of the
   shortest path, `n` = number of drones). On the challenger map:
   `19 + 25 - 1 = 43`, whatever the routing.
-- **Reverse arcs** (the part of the flow that can undo a previous choice) gain
-  **0 turns** on all 10 maps.
-- Several paths only help **2 maps**: simple fork (6 → 4) and priority puzzle
-  (8 → 6), which already meet the subject's targets with one path.
-- A simpler variant (rerun Dijkstra after removing the used capacity) gave the
-  same results, but needed a copy of every capacity: too much complexity for
-  these 2 maps.
+- **Reverse arcs**, what a full min-cost max-flow adds to the method above (they
+  let a later path undo the choice of an earlier one), gain **0 turns** on all
+  10 maps.
 
-The measures showed that the turns were lost **in the simulation, not in the
-routing**: on `restricted` zones, the first engine only let one drone through
-every 2 turns (challenger: 67 turns instead of 43). So Dijkstra stays as it is,
-and the effort went into the scheduling (see *Scheduling: reservation table*).
+So the simpler method was kept. Its known limit: on a map where the first path
+found blocks two better disjoint paths, it can miss the best split. None of the
+provided maps has that shape.
+
+The same measures showed that the biggest loss was **in the simulation, not in
+the routing**: on `restricted` zones, the first engine only let one drone
+through every 2 turns (challenger: 67 turns instead of 43). That was fixed by
+the scheduling (see *Scheduling: reservation table*).
 
 ### Priority zones (ambiguity in the subject)
 
@@ -128,7 +161,7 @@ special rule to Dijkstra. With `K` = number of zones of the map:
 
 A path enters at most `K - 1` zones, so all the `- 1` bonuses together are
 always worth less than one turn (`K`): a longer path can never win. The search
-stays generic, and the same costs will feed the min-cost max-flow.
+stays generic, and the same costs are used for every path of `all_paths`.
 
 Check: on a variant of `priority_puzzle` where both paths take 4 turns, the
 path through the two `priority` zones is chosen; on the 10 provided maps, scores
@@ -168,13 +201,14 @@ instead of from the order of the text.
 
 ### Simulation engine
 
-- **`Clock` decides when, the Engine simulates.** `Clock` (see *Scheduling:
-  reservation table*) gives each drone its departure turn, stored in the drone
-  (`start_turn`); a drone stays in `start` until that turn. After that, the
-  Engine runs every turn: drones and counters only hold information, the Engine
-  reads them, checks the capacities, then updates them.
-- **One path per drone**, stored in the drone itself, so a multi-path router can
-  be plugged in later without changing the Engine.
+- **`Clock` decides where and when, the Engine simulates.** `Clock` (see
+  *Scheduling: reservation table*) gives each drone its path (`route`) and its
+  departure turn, stored in the drone (`start_turn`); a drone stays in `start`
+  until that turn. After that, the Engine runs every turn: drones and counters
+  only hold information, the Engine reads them, checks the capacities, then
+  updates them.
+- **One path per drone**, stored in the drone itself. Each path is turned into
+  a list of `Zone` objects once, and the drones on the same path share it.
 - **Capacity counters:** `ZoneState` and `LinkZone` count the *remaining* places.
   Each connection has **one** counter whatever the direction (dictionary keyed by
   a `frozenset` of the two zone names), otherwise its capacity would be doubled.
@@ -217,14 +251,16 @@ itinerary of every drone before the simulation**. A take-off toward a
 
 How it works (`booking.py`, class `Clock`):
 
-1. `itinerary(start_turn)` builds the list of steps of a drone leaving `start`
-   at a given turn: each step says on which turn it uses which zone and which
-   connection. A `restricted` zone gives two steps (the turn on the connection,
-   then the landing).
+1. `itinerary(path, start_turn)` builds the list of steps of a drone leaving
+   `start` at a given turn on a given path: each step says on which turn it
+   uses which zone and which connection. A `restricted` zone gives two steps
+   (the turn on the connection, then the landing).
 2. Two tables count the reservations: **zone × turn** and **connection × turn**.
 3. `valid_step` checks that no step of the itinerary exceeds a capacity.
-4. Drones are planned one after the other. For each drone, the start turn is
-   increased until the itinerary is valid, then `book` stores it.
+4. Drones are planned one after the other. For each drone and **each path**,
+   `first_free_start` increases the start turn until the itinerary is valid.
+   The drone takes the path where it **arrives first** (stored in `route`),
+   then `book` stores that itinerary.
 
 Rules used in the tables:
 
@@ -239,10 +275,10 @@ Why this choice:
   stuck behind another one.
 - **A plan is never questioned.** A reservation is only made when the whole
   itinerary is valid, so later drones adapt to earlier ones, never the reverse.
-- **The search is short.** All drones share the same path, so the only free
-  parameter is the start turn. It does not need to restart from 0 for the next
-  drone: every earlier start turn already failed because of reservations that
-  are still there.
+- **The search is short.** On a given path, the only free parameter is the
+  start turn, and `Clock` keeps one start turn per path. It does not need to
+  restart from 0 for the next drone: every earlier start turn on that path
+  already failed because of reservations that are still there.
 - **It reaches the lower bound.** `Clock` reaches `L + n - 1` on the provided
   maps where one path is optimal, e.g. challenger 43 turns (67 with the first
   engine) and circular loop 10 (15 before). See *Results*.
@@ -255,57 +291,66 @@ connection capacities, moves along the path, landing on the turn after a
 take-off, all drones delivered): all 10 are valid. It runs with `make test`,
 see *Tests*.
 
-| Map | Drones | First engine | Reservation table | Subject target |
-|---|---|---|---|---|
-| easy/01_linear_path | 2 | 4 | 4 | < 10 |
-| easy/02_simple_fork | 4 | 6 | 6 | < 10 |
-| easy/03_basic_capacity | 4 | 4 | 4 | < 10 |
-| medium/01_dead_end_trap | 5 | 8 | 8 | 10–30 |
-| medium/02_circular_loop | 6 | 15 | **10** | 10–30 |
-| medium/03_priority_puzzle | 5 | 8 | 8 | 10–30 |
-| hard/01_maze_nightmare | 8 | 13 | 13 | < 60 |
-| hard/02_capacity_hell | 12 | 16 | 16 | < 60 |
-| hard/03_ultimate_challenge | 15 | 26 | 26 | < 60 |
-| challenger/01_the_impossible_dream | 25 | 67 | **43** | 45 (record) |
+| Map | Drones | First engine | + reservation table | + several paths (current) | Subject target |
+|---|---|---|---|---|---|
+| easy/01_linear_path | 2 | 4 | 4 | 4 | ≤ 6 |
+| easy/02_simple_fork | 4 | 6 | 6 | **4** | ≤ 8 |
+| easy/03_basic_capacity | 4 | 4 | 4 | 4 | ≤ 6 |
+| medium/01_dead_end_trap | 5 | 8 | 8 | 8 | ≤ 12 |
+| medium/02_circular_loop | 6 | 15 | **10** | 10 | ≤ 15 |
+| medium/03_priority_puzzle | 5 | 8 | 8 | **6** | ≤ 12 |
+| hard/01_maze_nightmare | 8 | 13 | 13 | 13 | ≤ 30 |
+| hard/02_capacity_hell | 12 | 16 | 16 | 16 | ≤ 35 |
+| hard/03_ultimate_challenge | 15 | 26 | 26 | 26 | ≤ 45 |
+| challenger/01_the_impossible_dream | 25 | 67 | **43** | 43 | 45 (record) |
 
-Only 2 maps change: circular loop and challenger are the only ones where the
-chosen path crosses a `restricted` zone, which the first engine let through one
-drone every 2 turns. Four other maps contain `restricted` zones, but Dijkstra's
-path avoids them, so nothing changes there. On the challenger map, 43 is
-also the lower bound `19 + 25 - 1`: no routing can do better.
+- **Reservation table:** circular loop and challenger are the only maps where
+  the chosen path crosses a `restricted` zone, which the first engine let
+  through one drone every 2 turns. Four other maps contain `restricted` zones,
+  but Dijkstra's path avoids them, so nothing changes there.
+- **Several paths:** only simple fork and priority puzzle have a second useful
+  path (2 paths each). On the other maps `all_paths` finds a single path, so the
+  score cannot change. On the test map `two_parallel_paths` (10 drones, two
+  disjoint paths of 4 turns): 13 turns with one path, **8** with two.
+- On the challenger map, 43 is also the lower bound `19 + 25 - 1`: no routing
+  can do better.
 
 ### Complexity
 
 Notation: `V` zones, `E` connections, `n` drones, `L` turns needed by one
-drone to cross the path, `T` turns of the whole simulation.
+drone to cross a path, `T` turns of the whole simulation, `R` runs of Dijkstra
+in `all_paths` (at most `n`), `P` paths kept (at most `R`).
 
 | Step | Time | Memory |
 |---|---|---|
 | Parser | `O(V + E)` | `O(V + E)` |
-| Dijkstra (`PathFinder`) | `O(V² + E)` | `O(V)` |
-| Reservation table (`Clock`) | `O((n + T) · L)` | `O(n · L)` |
-| Simulation (`Engine`) | `O(T · n log n)` | `O(n · L)` |
+| Paths (`PathFinder.all_paths`) | `O(R · (V² + E))` | `O(V + E + P · L)` |
+| Reservation table (`Clock`) | `O(P · (n + T) · L)` | `O(n · L)` |
+| Simulation (`Engine`) | `O(T · n log n)` | `O(n + P · L)` |
 | `Timeline` | `O(T · n)` | `O(T · n)` |
 | Window, per frame | `O(V + E + n)` | `O(n)`, temporary |
 
 - **Dijkstra** has no heap: the next zone is found by scanning every zone, so
-  `O(V²)`. A heap would give `O((V + E) log V)`, but it runs only once and the
-  largest provided map has 54 zones, so it is not where the time goes.
-- **`Clock`**: the start turn never goes back (see *Scheduling*), so all drones
-  together make at most `n + T` attempts, each one building and checking an
-  itinerary of about `L` steps.
+  `O(V²)`. A heap would give `O((V + E) log V)`, but it runs only a few times,
+  before the simulation, and the largest provided map has 54 zones, so it is
+  not where the time goes. `R` stays small: each run uses up at least one
+  place of a connection, and the loop stops at `n` runs anyway.
+- **`Clock`**: on each path the start turn never goes back (see
+  *Scheduling*), so the drones together make at most `n + T` attempts per
+  path, each one building and checking an itinerary of about `L` steps.
 - **`Engine`**: every turn sorts and scans **all** the drones, delivered ones
   included.
-- With a single path, the number of turns grows with the number of drones
-  (`T ≈ L + n - 1` on a bottleneck), so `Engine` and `Timeline` are in practice
-  quadratic in `n`.
+- The number of turns grows with the number of drones (`T ≈ L + n / P` when
+  the paths are independent, `L + n - 1` on a bottleneck), so `Engine` and
+  `Timeline` are in practice quadratic in `n`.
 
 ### Path caching
 
-- **The path is computed once.** Dijkstra runs a single time, before the
-  simulation, and is never recalculated: the drones never change their route.
-- **All drones share the same path.** `Engine.gen_path` builds the list of
-  `Zone` objects once, and every drone receives that same list.
+- **The paths are computed once.** `all_paths` runs before the simulation,
+  and the paths are never recalculated: a drone never changes its route.
+- **Drones on the same path share it.** `Engine.gen_drones` builds the list of
+  `Zone` objects once per path, and every drone on that path receives that
+  same list.
 - **Not cached: the itineraries in `Clock`.** The itinerary of a drone is
   rebuilt at each attempt. It costs `O(L)`, small compared to the rest, and
   keeping only the reservation tables keeps `Clock` simple.
@@ -322,18 +367,23 @@ explode when `n` grows**, because of `Timeline`: for every turn it stores a full
 copy of the positions of all `n` drones, and the number of turns grows with `n`.
 Memory is therefore `O(n²)`.
 
-Measured on `maps/easy/01_linear_path.txt` with only `nb_drones` changed
-(memory measured with `tracemalloc`, peak value):
+Measured with only `nb_drones` changed (memory measured with `tracemalloc`,
+peak value; times vary by a few seconds between runs):
 
-| Drones | Turns | Simulation time | Memory after the simulation | Memory after `Timeline` |
-|---|---|---|---|---|
-| 1 000 | 1 002 | 0.4 s | 2 MB | 40 MB |
-| 2 000 | 2 002 | 1.4 s | 4 MB | 153 MB |
-| 4 000 | 4 002 | 5.5 s | 9 MB | 601 MB |
+| Map | Paths | Drones | Turns | Simulation time | Memory after the simulation | Memory after `Timeline` |
+|---|---|---|---|---|---|---|
+| linear_path | 1 | 1 000 | 1 002 | 0.3 s | 2 MB | 40 MB |
+| linear_path | 1 | 2 000 | 2 002 | 1.1 s | 5 MB | 153 MB |
+| linear_path | 1 | 4 000 | 4 002 | 8.7 s | 9 MB | 601 MB |
+| simple_fork | 2 | 1 000 | 502 | 0.3 s | 2 MB | 21 MB |
+| simple_fork | 2 | 2 000 | 1 002 | 1.2 s | 4 MB | 78 MB |
+| simple_fork | 2 | 4 000 | 2 002 | 5.3 s | 7 MB | 304 MB |
 
 - Doubling the drones multiplies the `Timeline` memory by about **4**
   (40 → 153 → 601 MB): about 10 000 drones would need around 4 GB
   (extrapolated, not measured).
+- Several paths halve the number of turns on simple fork, and so the
+  `Timeline` memory (601 → 304 MB for 4 000 drones), but it stays `O(n²)`.
 - The simulation itself stays small (9 MB for 4 000 drones); only its time
   grows faster than `n` (`O(n² log n)`), because `Engine` scans every drone at
   every turn.
@@ -383,7 +433,7 @@ complete. `Ctrl+C` exits with code `130`, without a traceback.
 
 ### Tests
 
-`make test` runs the tests with **pytest** (85 tests). They call the parser,
+`make test` runs the tests with **pytest** (126 tests). They call the parser,
 `PathFinder`, `Clock` and `Engine` directly, like `fly_in.py`, but without
 opening the window.
 
@@ -391,7 +441,7 @@ opening the window.
 |---|---|
 | `tests/checker.py` | not a test: the **independent checker** used by the tests |
 | `tests/test_parser.py` | every map of `tests/maps/errors/` (25 invalid maps) stops with a `ParseError` carrying the right line and cause; `max_drones` ignored on start/end; connections stored in both directions |
-| `tests/test_simulation.py` | scores of the 10 provided maps and the subject targets; every output accepted by the checker; `Engine` output identical to the plan of `Clock`; maps of `tests/maps/valid/` and `tests/maps/no_path/`; and the checker itself |
+| `tests/test_simulation.py` | scores of the 10 provided maps and the subject targets; every output accepted by the checker; `Engine` output identical to the plan of `Clock`; maps of `tests/maps/valid/` and `tests/maps/no_path/`; several paths (paths found by `all_paths`, first path = Dijkstra's, never slower than one path, 10 drones split 5/5 on two parallel paths, never more paths than drones); and the checker itself |
 
 **The checker** (`OutputChecker`) replays the printed output turn by turn
 using only the parsed map and the rules of the subject: moves to an adjacent
@@ -413,6 +463,10 @@ purpose:
   bug).
 - `Clock` and `Engine` both ignoring zone capacities: caught by the checker,
   `turn 1: 4 drones in 'bottleneck' (max 2)` on `easy/03_basic_capacity`.
+- Several paths: `use_capacity` removing nothing (5 tests fail), `Clock`
+  always taking the first path (3) or the latest arrival (4), `start` / `end`
+  counted as full in `room_left` (80), `Engine` ignoring the path chosen by
+  `Clock` (6).
 
 The tests are not part of the program: they are a development tool, as the
 subject suggests.
@@ -489,15 +543,13 @@ connection: path_a-goal
 connection: path_b-goal
 ```
 
-Output (6 turns):
+Output (4 turns; two paths, through `path_a` and `path_b`):
 
 ```
-D1-junction
-D1-path_a D2-junction
-D1-goal D2-path_a D3-junction
-D2-goal D3-path_a D4-junction
-D3-goal D4-path_a
-D4-goal
+D1-junction D2-junction
+D1-path_a D2-path_b D3-junction D4-junction
+D1-goal D2-goal D3-path_a D4-path_b
+D3-goal D4-goal
 ```
 
 Invalid input (`maps/easy/02_simple_fork.txt`, which starts with a comment line,
