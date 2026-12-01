@@ -73,16 +73,22 @@ class Engine:
     """
 
     def __init__(
-        self, path: list[str], map_info: Map, depart: dict[int, int]
+        self,
+        paths: list[list[str]],
+        route: dict[int, int],
+        map_info: Map,
+        depart: dict[int, int],
     ) -> None:
         """Build the drones and the zone and connection states.
 
         Args:
-            path: Zone names from start to end, shared by all drones.
+            paths: The paths, each from start to end.
+            route: Index in paths of the path of each drone, by drone id.
             map_info: The parsed map.
             depart: First turn each drone may leave start, by drone id.
         """
-        self.path = path
+        self.paths = paths
+        self.route = route
         self.map_info = map_info
         self.depart = depart
         self.drone_list: list[Drone] = self.gen_drones()
@@ -91,29 +97,36 @@ class Engine:
         self.backup: list[list[str]] = []
 
     def gen_drones(self) -> list[Drone]:
-        """Create the drones, all on the same path.
+        """Create the drones, each on the path chosen by Clock.
+
+        Each path is turned into Zone objects once; drones on the same
+        path share that list.
 
         Returns:
             The drones D1 to Dn.
         """
         drone_list: list[Drone] = []
-        drone_path: list[Zone] = (
-            self.gen_path()
-        )  # Give the path and data from each Zone to each drones
+        zone_paths: list[list[Zone]] = []
 
+        for path in self.paths:
+            zone_paths.append(self.gen_path(path))
         for i in range(1, self.map_info.map_drone_lmt + 1):
+            drone_path = zone_paths[self.route[i]]
             drone_list.append(Drone(i, drone_path, self.depart[i]))
         return drone_list
 
-    def gen_path(self) -> list[Zone]:
-        """Turn the path of zone names into Zone objects.
+    def gen_path(self, path: list[str]) -> list[Zone]:
+        """Turn a path of zone names into Zone objects.
+
+        Args:
+            path: Zone names from start to end.
 
         Returns:
             Zones from start to end.
         """
         path_list: list[Zone] = []
 
-        for el in self.path:
+        for el in path:
             path_list.append(self.map_info.nodes[el])
         return path_list
 

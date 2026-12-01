@@ -44,10 +44,10 @@ def main() -> None:
         p = PrinceOfParser(instruction)
         data_parsed = p.split_not_spit()  # return Map
         path = PathFinder(data_parsed)
-        solution: list[str] = path.dijkstra_not_djikarta()  # return path
-        clock = Clock(solution, data_parsed)
+        solutions: list[list[str]] = path.all_paths()  # return paths
+        clock = Clock(solutions, data_parsed)
         clock.from_time_to_space()
-        brain = Engine(solution, data_parsed, clock.start_turn)
+        brain = Engine(solutions, clock.route, data_parsed, clock.start_turn)
         brain.engine_v12_biturbo()
         timeline = Timeline(
             brain.backup,

@@ -23,22 +23,22 @@ class Step:
 
 
 class Clock:
-    """Plan the departure turn of every drone.
+    """Choose a path and a departure turn for every drone.
 
-    All drones follow the same path and never wait en route: a drone
-    only delays its departure from start until its whole itinerary fits
-    in the zone and connection capacities left by the drones already
-    booked.
+    A drone never waits en route: it only delays its departure from
+    start until its whole itinerary fits in the zone and connection
+    capacities left by the drones already booked. Among the paths, it
+    takes the one where it arrives first.
     """
 
-    def __init__(self, path: list[str], map_info: Map) -> None:
+    def __init__(self, paths: list[list[str]], map_info: Map) -> None:
         """Prepare empty reservation tables.
 
         Args:
-            path: Zone names from start to end.
+            paths: The paths found by PathFinder, each from start to end.
             map_info: The parsed map.
         """
-        self.path = path
+        self.paths = paths
         self.map_info = map_info
         self.link_capacity: dict[frozenset[str], int] = (
             self.gen_link_capacity()
@@ -47,30 +47,33 @@ class Clock:
         self.link_booked: dict[tuple[frozenset[str], int], int] = {}
         self.result: list[list[str]] = []
         self.start_turn: dict[int, int] = {}
+        self.route: dict[int, int] = {}  # drone id -> index in self.paths
 
     def gen_link_capacity(self) -> dict[frozenset[str], int]:
-        """Capacity of each connection on the path.
+        """Capacity of each connection used by the paths.
 
         Returns:
             Capacity by connection (frozenset of its two zones).
         """
         link_capacity: dict[frozenset[str], int] = {}
 
-        for i in range(len(self.path) - 1):
-            curr_zone = self.path[i]
-            next_zone = self.path[i + 1]
-            key = frozenset({curr_zone, next_zone})
-            capacity = self.map_info.connections[curr_zone][next_zone]
-            link_capacity[key] = capacity
+        for path in self.paths:
+            for i in range(len(path) - 1):
+                curr_zone = path[i]
+                next_zone = path[i + 1]
+                key = frozenset({curr_zone, next_zone})
+                capacity = self.map_info.connections[curr_zone][next_zone]
+                link_capacity[key] = capacity
         return link_capacity
 
-    def itinerary(self, start_turn: int) -> list[Step]:
+    def itinerary(self, path: list[str], start_turn: int) -> list[Step]:
         """Timed steps of a drone that waits `start_turn` turns at start.
 
         A move toward a restricted zone takes two steps: take-off on the
         connection, then landing on the next turn.
 
         Args:
+            path: Zone names from start to end.
             start_turn: Number of turns the drone waits at start.
 
         Returns:
@@ -79,9 +82,9 @@ class Clock:
         steps: list[Step] = []
         turn = start_turn
 
-        for i in range(len(self.path) - 1):
-            curr_zone = self.path[i]
-            next_zone = self.path[i + 1]
+        for i in range(len(path) - 1):
+            curr_zone = path[i]
+            next_zone = path[i + 1]
             link = frozenset({curr_zone, next_zone})
             if self.map_info.nodes[next_zone].zone_status == "restricted":
                 move = f"{curr_zone}-{next_zone}"
@@ -135,18 +138,39 @@ class Clock:
                 self.result.append([])
             self.result[step.turn - 1].append(f"D{drone_id}-{step.move}")
 
-    def from_time_to_space(self) -> None:
-        """Book every drone, in order, at its earliest valid departure.
+    def first_free_start(self, path: list[str], start: int) -> int:
+        """Earliest valid number of turns to wait at start on a path.
 
-        Fills start_turn (turn of each drone's first move) and result.
+        Args:
+            path: Zone names from start to end.
+            start: Wait to try first (earlier ones already failed).
+
+        Returns:
+            The first wait, from `start` on, whose itinerary is valid.
         """
-        start: int = 0
+        while not self.valid_step(self.itinerary(path, start)):
+            start += 1
+        return start
+
+    def from_time_to_space(self) -> None:
+        """Book every drone, in order, on the path where it arrives first.
+
+        For each path, the search starts from the wait found for the
+        previous drone: reservations are only ever added, so an earlier
+        wait that failed would fail again. Fills start_turn (turn of each
+        drone's first move), route (its path) and result.
+        """
+        start: list[int] = [0] * len(self.paths)  # one wait per path
 
         for d_id in range(1, self.map_info.map_drone_lmt + 1):
-            while True:
-                steps = self.itinerary(start)
-                if self.valid_step(steps):
-                    self.start_turn[d_id] = start + 1
-                    self.book(steps, d_id)
-                    break
-                start += 1
+            best = 0
+            best_arrival = -1
+            for i, path in enumerate(self.paths):
+                start[i] = self.first_free_start(path, start[i])
+                arrival = self.itinerary(path, start[i])[-1].turn
+                if best_arrival == -1 or arrival < best_arrival:
+                    best = i
+                    best_arrival = arrival
+            self.start_turn[d_id] = start[best] + 1
+            self.route[d_id] = best
+            self.book(self.itinerary(self.paths[best], start[best]), d_id)
