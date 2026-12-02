@@ -1,0 +1,5 @@
+nb_drones: 2
+# a commentwith a vertical tab
+start_hub: a 0 0
+end_hub: b 1 1
+connection: a-b

@@ -1,5 +1,5 @@
 nb_drones: 2
-start_hub: a -5 -5 [color=rainbow max_drones=abc]
+start_hub: a -5 -5 [color=rainbow max_drones=7]
 end_hub: b 5 5
 hub: c 0 0 [color=red zone=priority]
 connection: a-c

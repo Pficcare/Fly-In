@@ -21,6 +21,8 @@ INVALID_MAPS: list[tuple[str, int | None, str]] = [
     ("link_capacity_negative.txt", 4, "max_link_capacity must be positive"),
     ("max_drones_not_integer.txt", 4, "max_drones must be a positive integer"),
     ("max_drones_zero.txt", 4, "max_drones must be positive"),
+    ("max_drones_invalid_on_start.txt", 2,
+     "max_drones must be a positive integer"),
     ("metadata_given_twice.txt", 4, "given twice"),
     ("metadata_without_equal.txt", 4, "invalid metadata 'restricted'"),
     ("missing_end_hub.txt", None, "missing 'end_hub'"),

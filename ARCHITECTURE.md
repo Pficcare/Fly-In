@@ -103,7 +103,10 @@ chaque type sont au même endroit ; ajouter un type = une ligne dans le dict.
 | `param_or_not_param(datas, num, allowed)` | `"zone=restricted color=red]"` → `{"zone": "restricted", "color": "red"}` ; refuse clé inconnue, répétée, sans `=`, type de zone invalide |
 
 Points à connaître :
-- start/end : `max_drones` est **ignoré** et mis à `None` (illimité).
+- start/end : `max_drones` est **ignoré** et mis à `None` (illimité),
+  mais sa valeur est quand même vérifiée par `to_int` (entier > 0).
+- les lignes sont coupées avec `split("\n")`, pas `splitlines()` (qui coupe
+  aussi sur `\v`, `\f`, `\u2028`... et décale les numéros de ligne).
 - une connexion est stockée **deux fois** (`connections[a][b]` et
   `connections[b][a]`), d'où la détection du doublon `b-a` après `a-b`.
 
