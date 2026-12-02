@@ -420,7 +420,7 @@ class, `FlyInError` (`errors.py`), so `fly_in.py` needs a single `except`:
 | Exception | Raised by | When |
 |---|---|---|
 | `ParseError(line, cause)` | `PrinceOfParser` | any invalid line; the message is `line N: cause` |
-| `NoPathError` | `PathFinder` | no path from `start` to `end` (missing connections, `blocked` zones) |
+| `NoPathError` | `PathFinder` | no path from `start` to `end` (missing connections, `blocked` zones, `start` or `end` itself `blocked`) |
 | `SimulationError` | `Engine`, `Drone`, `Timeline` | guards that should never fire (e.g. a drone cannot land, no drone can move): they mean `Clock` and the Engine disagree |
 
 What the parser checks:
@@ -434,7 +434,17 @@ What the parser checks:
   or already defined (`a-b` and `b-a` are the same connection).
 - **At the end of the file** (no line to point to): missing `nb_drones`,
   `start_hub` or `end_hub`.
-- `max_drones` on `start_hub` / `end_hub` is ignored, as the subject requires.
+- `max_drones` on `start_hub` / `end_hub` is ignored, as the subject requires,
+  but its value must still be a positive integer: the subject also asks every
+  metadata block to be valid.
+- Lines are split on `\n` only (`str.split("\n")`, not `splitlines()`, which
+  also breaks on characters such as `\v`, `\f` or ` ` and would shift the
+  line numbers).
+- **Known limit:** integers are converted with Python's `int()`, which is more
+  permissive than the map format: it also accepts a leading `+`, underscores
+  between digits (`1_0` gives 10) and non-ASCII digits (`٣` gives 3). These
+  values are kept on purpose: they are still integers, and rejecting them would
+  need an extra character check that the provided maps never require.
 
 Other cases handled in `fly_in.py`: wrong number of arguments (usage message),
 file that cannot be read (missing, directory, no permission, not a text file).
@@ -448,14 +458,14 @@ complete. `Ctrl+C` exits with code `130`, without a traceback.
 
 ### Tests
 
-`make test` runs the tests with **pytest** (131 tests). They call the parser,
+`make test` runs the tests with **pytest** (137 tests). They call the parser,
 `PathFinder`, `Clock` and `Engine` directly, like `fly_in.py`, but without
 opening the window.
 
 | File | What it checks |
 |---|---|
 | `tests/checker.py` | not a test: the **independent checker** used by the tests |
-| `tests/test_parser.py` | every map of `tests/maps/errors/` (25 invalid maps) stops with a `ParseError` carrying the right line and cause; `max_drones` ignored on start/end; connections stored in both directions |
+| `tests/test_parser.py` | every map of `tests/maps/errors/` (26 invalid maps) stops with a `ParseError` carrying the right line and cause; `max_drones` ignored on start/end; connections stored in both directions |
 | `tests/test_simulation.py` | scores of the 10 provided maps (each equal to the subject's optimum); every output accepted by the checker; restricted connection freed on the landing turn (subject v2.0 example); `Engine` output identical to the plan of `Clock`; maps of `tests/maps/valid/` and `tests/maps/no_path/`; several paths (paths found by `all_paths`, first path = Dijkstra's, never slower than one path, 10 drones split 5/5 on two parallel paths, never more paths than drones); and the checker itself |
 
 **The checker** (`OutputChecker`) replays the printed output turn by turn
