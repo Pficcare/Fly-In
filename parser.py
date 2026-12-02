@@ -58,7 +58,7 @@ class PrinceOfParser:
             ParseError: On the first invalid line, or if nb_drones,
                 start_hub or end_hub is missing.
         """
-        for num, line in enumerate(self.instruction.splitlines(), start=1):
+        for num, line in enumerate(self.instruction.split("\n"), start=1):
             line, _, _ = line.partition("#")
 
             if not line.strip():  # si que " "
@@ -92,6 +92,8 @@ class PrinceOfParser:
                     raise ParseError(num, f"zone '{node}' already defined")
                 (x, y) = self.convertion(sx, sy, num)
                 meta = self.param_or_not_param(params, num, ZONE_KEYS)
+                if "max_drones" in meta:  # verifie puis ignore
+                    self.to_int(meta["max_drones"], num, "max_drones")
                 color1: str | None = meta.get("color")
                 zone1: str = meta.get("zone", "normal")
                 z = Zone(node, (x, y), zone1, color1, max_drones=None)

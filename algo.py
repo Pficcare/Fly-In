@@ -36,6 +36,9 @@ class PathFinder:
         Raises:
             NoPathError: If end cannot be reached at all.
         """
+        start = self.graph.start
+        if not ZONE_INFO[start.zone_status].access:
+            raise NoPathError(f"start zone '{start.name}' is blocked")
         paths: list[list[str]] = [self.dijkstra_not_djikarta()]
 
         for _ in range(self.graph.map_drone_lmt - 1):
