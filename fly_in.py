@@ -64,7 +64,8 @@ def main() -> None:
     try:
         render = Render(data_parsed, timeline)
         render.run_run()
-    except (pygame.error, OSError) as e:  # pas d ecran, asset manquant
+    # pas d ecran, asset manquant, nom de zone que pygame ne sait pas dessiner
+    except (pygame.error, OSError, ValueError) as e:
         print(f"Warning: no graphical view ({e})", file=sys.stderr)
 
 

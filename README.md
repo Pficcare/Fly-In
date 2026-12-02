@@ -452,7 +452,8 @@ There is no `except Exception`: an unexpected exception would be a bug in the
 code, and hiding it behind a generic message would make it harder to find.
 
 The text output is printed only once the simulation is valid. The window has
-its own `try`: if it cannot open (no display, missing asset), a warning is
+its own `try`: if it cannot open (no display, missing asset) or cannot draw a
+zone name (pygame refuses a name containing a null character), a warning is
 printed and the program still ends normally, since the text output is already
 complete. `Ctrl+C` exits with code `130`, without a traceback.
 
